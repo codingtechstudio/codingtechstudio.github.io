@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adil Masa — Verify a sealed deal</title>
+<meta name="description" content="Check that an Adil Masa deal was fixed before the hand began. Paste the seal and the revealed seed; everything runs in your browser.">
+<style>
+  :root { --felt:#1F4D3F; --felt2:#163A30; --card:#FBF6EC; --ink:#1E2226; --muted:#5d6b64; --ok:#2F8F5B; --bad:#C3342B; --gold:#E3B341; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--felt); color:var(--ink); }
+  header { color:#F2EBDD; padding:32px 20px 8px; max-width:880px; margin:0 auto; }
+  header h1 { margin:0 0 6px; font-size:28px; }
+  header p { margin:0; color:#cfe0d6; }
+  main { max-width:880px; margin:16px auto 40px; padding:0 20px; }
+  .card { background:var(--card); border-radius:14px; padding:20px; margin-bottom:16px; box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  label { display:block; font-weight:600; margin:12px 0 4px; }
+  textarea, input, select { width:100%; font:14px ui-monospace,Menlo,Consolas,monospace; padding:10px; border:1px solid #cdbf9f; border-radius:8px; background:#fff; }
+  textarea { height:120px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  button { margin-top:16px; background:var(--felt); color:#fff; border:0; border-radius:10px; padding:12px 22px; font-size:16px; font-weight:700; cursor:pointer; }
+  button:hover { background:var(--felt2); }
+  .verdict { font-size:20px; font-weight:800; padding:12px 16px; border-radius:10px; color:#fff; }
+  .ok { background:var(--ok); } .bad { background:var(--bad); }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; word-break:break-all; }
+  .rack { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0 12px; }
+  .tile { min-width:34px; padding:4px 6px; text-align:center; border-radius:6px; background:#F6EFDF; border:1px solid #D9CDB3; font-weight:800; }
+  .R { color:#C3342B; } .K { color:#1E2226; } .B { color:#1F5FA8; } .Y { color:#B86A00; } .F { color:#7a5c00; background:#f3e3b0; }
+  .muted { color:var(--muted); font-size:14px; }
+  ol li { margin-bottom:6px; }
+  footer { color:#cfe0d6; text-align:center; font-size:13px; padding-bottom:30px; }
+  footer a { color:#fff; }
+  @media (max-width:600px) { .row { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Verify a sealed deal</h1>
+  <p>Adil Masa seals every deal before the hand starts. After the hand, the game reveals the seed. Paste both here to check that nothing changed.</p>
+</header>
+<main>
+  <div class="card">
+    <label for="paste">Paste what the game copied (optional)</label>
+    <textarea id="paste" placeholder="seal …&#10;seed …&#10;game okey&#10;rules 1/p1i1n2s20"></textarea>
+    <div class="row">
+      <div><label for="seal">Seal (shown before the deal)</label><input id="seal" class="mono" spellcheck="false"></div>
+      <div><label for="seed">Seed (revealed after the hand)</label><input id="seed" class="mono" spellcheck="false"></div>
+    </div>
+    <div class="row">
+      <div><label for="game">Game</label>
+        <select id="game"><option value="okey">Okey</option><option value="101">101 Okey</option><option value="tavla">Backgammon (tavla)</option></select></div>
+      <div><label for="rules">Rules tag</label><input id="rules" class="mono" spellcheck="false" placeholder="1/p1i1n2s20"></div>
+    </div>
+    <button id="go">Verify</button>
+  </div>
+  <div class="card" id="out" hidden></div>
+  <div class="card">
+    <h2 style="margin-top:0">How it works</h2>
+    <ol>
+      <li>Before the hand, the game picks a random 32-byte <b>seed</b> and shows its <b>seal</b>: SHA-256 of the seed, the game and the table rules.</li>
+      <li>The seed decides the whole shuffle (ChaCha20 stream, Fisher–Yates) and, in backgammon, every dice roll. Nobody can change it after the seal is shown without the seal changing too.</li>
+      <li>After the hand, the game reveals the seed. This page recomputes the seal and rebuilds the deal, so you can compare it with the hand you played.</li>
+    </ol>
+    <p class="muted">Everything runs in your browser. Nothing you paste is sent anywhere. The code is <a href="verifier.js">verifier.js</a>.</p>
+  </div>
+</main>
+<footer>Adil Masa by <a href="https://codingtechstudio.github.io/">CodingTech Studio</a></footer>
+<script src="verifier.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var sha = function (b) { return crypto.subtle.digest('SHA-256', b); };
+  $('paste').addEventListener('input', function () {
+    $('paste').value.split(/\r?\n/).forEach(function (line) {
+      var m = line.trim().match(/^(seal|seed|game|rules)\s+(.+)$/i);
+      if (!m) return;
+      var k = m[1].toLowerCase(), v = m[2].trim();
+      if (k === 'game') $('game').value = v; else $(k).value = v;
+    });
+  });
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function tiles(list) {
+    return '<div class="rack">' + list.map(function (t) { return '<span class="tile ' + t[0] + '">' + (t === 'F' ? '★' : t.slice(1)) + '</span>'; }).join('') + '</div>';
+  }
+  $('go').addEventListener('click', function () {
+    var out = $('out'); out.hidden = false;
+    var game = $('game').value, tag = $('rules').value.trim(), seal = $('seal').value.trim();
+    if (!tag) { out.innerHTML = '<div class="verdict bad">Enter the rules tag the game copied.</div>'; return; }
+    AdilMasaVerifier.verify(sha, $('seed').value, game, tag, seal).then(function (r) {
+      var h = r.matches
+        ? '<div class="verdict ok">✓ The seal matches. This deal was fixed before the hand began.</div>'
+        : '<div class="verdict bad">✗ The seal does not match this seed, game and rules tag.</div>';
+      h += '<p class="mono">Computed seal: ' + esc(r.commitment) + '</p>';
+      if (r.racks) {
+        var names = ['Seat 1 (you)', 'Seat 2', 'Seat 3', 'Seat 4'];
+        h += '<p>Dealer: <b>' + names[r.dealer] + '</b> · Indicator: ' + tiles([r.indicator]) + '</p>';
+        for (var s = 0; s < 4; s++) h += '<div><b>' + names[s] + '</b> (' + r.racks[s].length + ' tiles)' + tiles(r.racks[s]) + '</div>';
+        h += '<p class="muted">R red · K black · B blue · Y yellow · ★ fake okey. ' + r.wallCount + ' tiles left in the wall.</p>';
+      }
+      if (r.dice) {
+        h += '<p>The first ' + r.dice.length + ' dice, in the order the match uses them (opening rolls first, then each turn):</p><p class="mono">' + r.dice.join(' ') + '</p>';
+      }
+      out.innerHTML = h;
+    }).catch(function (e) { out.innerHTML = '<div class="verdict bad">' + esc(e.message) + '</div>'; });
+  });
+})();
+</script>
+</body>
+</html>
